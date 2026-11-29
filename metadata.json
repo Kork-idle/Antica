@@ -1,0 +1,6 @@
+{
+  "name": "Quimera Idle",
+  "description": "RPG Idle 2D estilo Tibia e TibiaME com pixel art 32x32, Auto-Hunt, hotkeys F1-F12, Hunt Analyzer e suporte PWA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
