@@ -1988,26 +1988,36 @@ export const Modals: React.FC<ModalsProps> = ({
                         const b = TIBIA_COLOR_SWATCHES[colors.body] || TIBIA_COLOR_SWATCHES[9];
                         const l = TIBIA_COLOR_SWATCHES[colors.legs] || TIBIA_COLOR_SWATCHES[10];
                         const f = TIBIA_COLOR_SWATCHES[colors.feet] || TIBIA_COLOR_SWATCHES[32];
-                        const showMountInPreview = previewShowMount && hud.mounted;
+                        const showMountInPreview = previewShowMount;
+                        const selectedMount = MOUNTS.find((mount) => mount.id === hud.mountId) || MOUNTS[0];
+                        const mountSpriteKey = selectedMount.spriteKey || 'mount_cavalo_colorido';
                         const previewUrl =
+                          SpriteEngine.getOutfitFrameUrl(hud.outfitId, hud.sex, previewDir, {
+                            head: h,
+                            body: b,
+                            legs: l,
+                            feet: f,
+                          }) ||
                           SpriteEngine.getCitizenCustomUrl(showMountInPreview, previewDir, h, b, l, f) ||
                           SpriteEngine.getUrl(`player_${hud.vocation}_${previewDir}_0`);
                         const mountUrl = showMountInPreview
-                          ? SpriteEngine.getUrl(`mount_cavalo_colorido_${previewDir}_0`)
+                          ? SpriteEngine.getUrl(`${mountSpriteKey}_${previewDir}_0`)
                           : '';
                         return (
                           <div className="relative w-[86px] h-[86px] flex items-center justify-center">
                             {showMountInPreview && mountUrl && (
                               <img
                                 src={mountUrl}
-                                alt="Montaria"
-                                className="absolute inset-0 w-full h-full object-contain pixelated"
+                                alt={selectedMount.name}
+                                className="absolute bottom-0 left-1/2 h-[68px] w-[68px] -translate-x-1/2 object-contain pixelated"
                               />
                             )}
                             <img
                               src={previewUrl}
                               alt={hud.playerName}
-                              className="w-[86px] h-[86px] object-contain pixelated relative z-10 drop-shadow-[0_3px_3px_rgba(0,0,0,0.65)]"
+                              className={`relative z-10 object-contain pixelated drop-shadow-[0_3px_3px_rgba(0,0,0,0.65)] ${
+                                showMountInPreview ? 'mb-3 h-[62px] w-[62px]' : 'h-[86px] w-[86px]'
+                              }`}
                             />
                           </div>
                         );
@@ -2066,9 +2076,9 @@ export const Modals: React.FC<ModalsProps> = ({
                       })}
                     </div>
 
-                    {/* Grade compacta de cores pequenas (12x3) igual ao Tibia */}
+                    {/* Paleta Tibia completa: 19 colunas por 7 linhas */}
                     <div className="flex justify-center bg-[#1c1c1c] p-1 border border-[#111111]">
-                      <div className="grid grid-cols-12 gap-[2px]">
+                      <div className="grid w-full grid-cols-[repeat(19,minmax(0,1fr))] gap-[2px]">
                         {TIBIA_COLOR_SWATCHES.map((rgb, idx) => {
                           const selected = hud.outfitColors[colorPart] === idx;
                           return (
@@ -2080,7 +2090,7 @@ export const Modals: React.FC<ModalsProps> = ({
                                   outfitColors: { ...hud.outfitColors, [colorPart]: idx },
                                 });
                               }}
-                              className={`w-[15px] h-[15px] border ${
+                              className={`aspect-square w-full border ${
                                 selected ? 'border-white scale-110 z-10' : 'border-[#111111]'
                               }`}
                               style={{ backgroundColor: `rgb(${rgb[0]},${rgb[1]},${rgb[2]})` }}
@@ -2100,7 +2110,7 @@ export const Modals: React.FC<ModalsProps> = ({
                         className={`q-btn !py-[2px] !px-2 text-[10px] ${outfitTab === 'outfit' ? 'btn-gold' : ''}`}
                         onClick={() => setOutfitTab('outfit')}
                       >
-                        Outfits ({hud.unlockedOutfits.length}/{OUTFITS.length})
+                        Outfits ({OUTFITS.filter((o) => hud.unlockedOutfits.includes(o.id)).length}/{OUTFITS.filter((o) => !o.spriteSources || o.spriteSources[hud.sex]).length})
                       </button>
                       <button
                         className={`q-btn !py-[2px] !px-2 text-[10px] ${outfitTab === 'mount' ? 'btn-gold' : ''}`}
@@ -2140,6 +2150,7 @@ export const Modals: React.FC<ModalsProps> = ({
                     {outfitTab === 'outfit' && (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                         {OUTFITS.filter((o) => {
+                          if (o.spriteSources && !o.spriteSources[hud.sex]) return false;
                           if (onlyMineOutfits && !hud.unlockedOutfits.includes(o.id)) return false;
                           if (outfitSearch.trim() && !o.name.toLowerCase().includes(outfitSearch.toLowerCase())) return false;
                           return true;
@@ -2151,6 +2162,12 @@ export const Modals: React.FC<ModalsProps> = ({
                           const lCol = TIBIA_COLOR_SWATCHES[hud.outfitColors.legs] || TIBIA_COLOR_SWATCHES[10];
                           const fCol = TIBIA_COLOR_SWATCHES[hud.outfitColors.feet] || TIBIA_COLOR_SWATCHES[32];
                           const tileUrl =
+                            SpriteEngine.getOutfitFrameUrl(o.id, hud.sex, 'down', {
+                              head: hCol,
+                              body: bCol,
+                              legs: lCol,
+                              feet: fCol,
+                            }) ||
                             SpriteEngine.getCitizenCustomUrl(false, 'down', hCol, bCol, lCol, fCol) ||
                             SpriteEngine.getUrl(`player_${hud.vocation}_down_0`);
 
@@ -2229,7 +2246,7 @@ export const Modals: React.FC<ModalsProps> = ({
                               >
                                 <div className="relative w-12 h-12 bg-[#1e1e1e] border border-[#121212] flex items-center justify-center">
                                   <img
-                                    src={SpriteEngine.getUrl('mount_cavalo_colorido_down_0')}
+                                    src={SpriteEngine.getUrl(`${m.spriteKey || 'mount_cavalo_colorido'}_down_0`)}
                                     alt={m.name}
                                     className="w-10 h-10 object-contain pixelated"
                                   />
@@ -2272,7 +2289,7 @@ export const Modals: React.FC<ModalsProps> = ({
                           </strong>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {OUTFITS.filter((o) => o.exclusive).map((o) => {
+                          {OUTFITS.filter((o) => o.exclusive && (!o.spriteSources || o.spriteSources[hud.sex])).map((o) => {
                             const owned = hud.unlockedOutfits.includes(o.id);
                             return (
                               <div key={o.id} className="bg-[#262626] border border-[#121212] p-1.5 flex items-center justify-between gap-2">

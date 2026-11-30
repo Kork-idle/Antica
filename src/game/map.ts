@@ -1,7 +1,16 @@
 import { CONFIG, Direction, MonsterKey, ZoneId } from './config';
 
 export type TileKind = 'sand' | 'grass' | 'stone' | 'carpet' | 'wall' | 'ice' | 'pit' | 'ice_wall' | 'earth_wall';
-export type PropKind = 'palm' | 'rock' | 'stairs' | 'brazier' | 'grate';
+export type PropKind =
+  | 'palm'
+  | 'rock'
+  | 'stairs'
+  | 'brazier'
+  | 'grate'
+  | 'depot_crate'
+  | 'depot_table'
+  | 'depot_counter'
+  | 'depot_locker';
 
 export interface MapProp {
   kind: PropKind;
@@ -105,61 +114,62 @@ export const WorldMap = {
     }
 
     if (zoneId === 'town') {
-      // Santuário de Aethel — Hub seguro inspirado na Cidade Inicial
+      // Praça de pedra e depot inspirados no centro de Thais.
       setRect(grid, 1, 1, W - 2, H - 2, 'stone');
-      // Jardim lateral direito
-      setRect(grid, 17, 1, W - 2, 11, 'grass');
-
-      // Paredes do Salão do Templo e Forja (parte inferior)
-      for (let x = 2; x <= 23; x++) {
-        grid[13][x] = 'wall';
+      for (let y = 1; y < H - 1; y++) {
+        grid[y][1] = 'wall';
       }
-      grid[13][5] = 'stone';
-      grid[13][6] = 'stone';
-      grid[13][14] = 'stone';
-      grid[13][15] = 'stone';
-      grid[13][20] = 'stone';
+      grid[9][1] = 'stone';
+      grid[10][1] = 'stone';
+      grid[11][1] = 'stone';
 
-      for (let y = 13; y <= 18; y++) {
-        grid[y][2] = 'wall';
-        grid[y][10] = 'wall';
-        grid[y][17] = 'wall';
-        grid[y][23] = 'wall';
+      // Depot superior: pedra cinza, entrada voltada para a praça e tapete interno.
+      for (let x = 18; x <= 24; x++) {
+        grid[2][x] = 'wall';
+        grid[9][x] = 'wall';
+        grid[12][x] = 'wall';
+        grid[18][x] = 'wall';
       }
-      grid[16][10] = 'stone';
-      grid[16][17] = 'stone';
+      for (let y = 2; y <= 9; y++) {
+        grid[y][18] = 'wall';
+        grid[y][24] = 'wall';
+      }
+      for (let y = 12; y <= 18; y++) {
+        grid[y][18] = 'wall';
+        grid[y][24] = 'wall';
+      }
+      grid[9][21] = 'stone';
+      grid[12][21] = 'stone';
+      setRect(grid, 19, 3, 23, 8, 'carpet');
+      setRect(grid, 19, 13, 23, 17, 'carpet');
 
-      // Tapete vermelho do santuário
-      setRect(grid, 4, 14, 8, 17, 'carpet');
-      setRect(grid, 12, 14, 15, 17, 'carpet');
-
-      // Tochas clássicas do santuário
-      torches.push(
-        { x: 3, y: 14 },
-        { x: 9, y: 14 },
-        { x: 11, y: 14 },
-        { x: 16, y: 14 },
-        { x: 18, y: 14 },
-        { x: 22, y: 14 },
-        { x: 11, y: 8 },
-      );
-
-      // Árvores / pedras decorativas no jardim
+      // Balcões, caixas e armários dão ao depot a silhueta da referência.
       props.push(
-        { kind: 'palm', x: 20, y: 4, blocking: true },
-        { kind: 'palm', x: 22, y: 7, blocking: true },
-        { kind: 'rock', x: 19, y: 9, blocking: true },
+        { kind: 'depot_crate', x: 19, y: 3, blocking: true },
+        { kind: 'depot_crate', x: 23, y: 3, blocking: true },
+        { kind: 'depot_counter', x: 20, y: 6, blocking: true },
+        { kind: 'depot_table', x: 22, y: 6, blocking: true },
+        { kind: 'depot_locker', x: 19, y: 14, blocking: true },
+        { kind: 'depot_counter', x: 21, y: 15, blocking: true },
+        { kind: 'depot_crate', x: 23, y: 16, blocking: true },
       );
 
-      // NPCs interativos
+      torches.push(
+        { x: 17, y: 5 },
+        { x: 17, y: 15 },
+        { x: 8, y: 9 },
+        { x: 14, y: 9 },
+      );
+
+      // NPCs permanecem no lado oeste para deixar o corredor do depot livre.
       npcs.push(
         {
           id: 'npc_anselmo',
           name: 'Irmão Anselmo',
           role: 'sage',
           title: 'Tarefas & Ranking',
-          x: 6,
-          y: 16,
+          x: 5,
+          y: 12,
           sprite: 'npc_teal',
           dir: 'up',
         },
@@ -168,8 +178,8 @@ export const WorldMap = {
           name: 'Boticária Lívia',
           role: 'shop',
           title: 'Poções & Market',
-          x: 13,
-          y: 16,
+          x: 10,
+          y: 12,
           sprite: 'npc_emerald',
           dir: 'up',
         },
@@ -178,14 +188,13 @@ export const WorldMap = {
           name: 'Mestre Baltazar',
           role: 'forge',
           title: 'Forja & Equipamentos',
-          x: 20,
-          y: 16,
+          x: 15,
+          y: 12,
           sprite: 'npc_gold',
           dir: 'up',
         },
       );
 
-      // Bonecos de Treino AFK (Arena superior esquerda)
       spawnPoints.push(
         { id: 'town_dummy_1', type: 'dummy', x: 5, y: 4 },
         { id: 'town_dummy_2', type: 'dummy', x: 8, y: 4 },
@@ -193,7 +202,7 @@ export const WorldMap = {
         { id: 'town_dummy_4', type: 'dummy', x: 8, y: 7 },
       );
 
-      entryPoint = { x: 12, y: 11 };
+      entryPoint = { x: 12, y: 10 };
     } else if (zoneId === 'meadow') {
       setRect(grid, 1, 1, W - 2, H - 2, 'grass');
       // Trilhas de pedra e afloramentos rochosos
@@ -215,7 +224,7 @@ export const WorldMap = {
 
       const spCoords = floor === 0
         ? [[4, 5], [8, 4], [15, 4], [20, 7], [5, 15], [10, 16], [16, 16], [21, 15]]
-        : [[4, 4], [8, 5], [13, 4], [18, 5], [22, 9], [4, 14], [9, 15], [14, 16], [20, 15], [16, 10]];
+        : [[4, 4], [8, 5], [13, 4], [20, 5], [22, 9], [4, 14], [9, 15], [14, 16], [20, 15], [16, 10]];
       spCoords.forEach(([sx, sy], i) => {
         spawnPoints.push({
           id: `meadow_${floor}_${i}`,
@@ -493,6 +502,43 @@ export const WorldMap = {
         });
       });
     }
+
+    const additionalCreatures: Partial<Record<ZoneId, MonsterKey[]>> = {
+      meadow: ['goblin', 'snake', 'wasp'],
+      desert: ['minotaur', 'orc', 'rotwom', 'slime', 'orc_shaman'],
+      oasis: ['cyclops', 'dwarf_guard', 'ghoul'],
+      ruins: ['kongra'],
+      catacomb: ['banshee', 'beholder', 'demon_skeleton', 'vampire'],
+      dl_cave: ['ancient_scarab'],
+      demon_cave: ['hydra'],
+    };
+    const spawnCells: Partial<Record<ZoneId, Array<{ x: number; y: number }>>> = {
+      meadow: [{ x: 3, y: 3 }, { x: 22, y: 3 }, { x: 3, y: 16 }],
+      desert: [
+        { x: 3, y: 3 }, { x: 22, y: 3 }, { x: 3, y: 16 }, { x: 22, y: 16 }, { x: 12, y: 3 },
+      ],
+      oasis: [{ x: 11, y: 3 }, { x: 23, y: 3 }, { x: 21, y: 16 }],
+      ruins: [{ x: 5, y: 3 }],
+      catacomb: [{ x: 3, y: 3 }, { x: 22, y: 3 }, { x: 3, y: 16 }, { x: 22, y: 16 }],
+      dl_cave: [{ x: 4, y: 3 }],
+      demon_cave: [{ x: 4, y: 3 }],
+    };
+    const newCreatures = additionalCreatures[zoneId] || [];
+    const newCells = spawnCells[zoneId] || [];
+    newCreatures.forEach((type, index) => {
+      const cell = newCells[index];
+      const tile = cell ? grid[cell.y]?.[cell.x] : undefined;
+      if (!cell || !tile || ['wall', 'pit', 'ice_wall', 'earth_wall'].includes(tile)) return;
+      if (props.some((prop) => prop.x === cell.x && prop.y === cell.y)) return;
+      if (npcs.some((npc) => npc.x === cell.x && npc.y === cell.y)) return;
+      if (spawnPoints.some((spawn) => spawn.x === cell.x && spawn.y === cell.y)) return;
+      spawnPoints.push({
+        id: `${zoneId}_${floor}_new_${type}`,
+        type,
+        x: cell.x,
+        y: cell.y,
+      });
+    });
 
     return {
       zoneId,

@@ -1,7 +1,23 @@
+import { TIBIA_COLOR_SWATCHES } from './data/outfitPalette.ts';
+import { ADDITIONAL_MONSTERS } from './data/mobs';
+import { PLAYER_SPELLS } from './data/spells';
+import { HUNT_ZONES } from './data/hunts';
+import { ADDON_DEFS } from './data/addons';
+
+export { TIBIA_COLOR_SWATCHES };
+export { ADDON_DEFS };
+
 export type Direction = 'down' | 'up' | 'left' | 'right';
 export type ZoneId = 'town' | 'meadow' | 'desert' | 'oasis' | 'ruins' | 'gs_cave' | 'catacomb' | 'dl_cave' | 'demon_cave' | 'gruta_norte';
-export type MonsterKey = 'tick' | 'rat' | 'scorpion' | 'mantis' | 'spider' | 'giant_spider' | 'skeleton' | 'dragon' | 'dragon_lord' | 'demon' | 'dummy';
+export type MonsterKey =
+  | 'tick' | 'rat' | 'scorpion' | 'mantis' | 'spider' | 'giant_spider' | 'skeleton'
+  | 'dragon' | 'dragon_lord' | 'demon' | 'dummy'
+  | 'ancient_scarab' | 'banshee' | 'beholder' | 'cyclops' | 'demon_skeleton'
+  | 'dwarf_guard' | 'ghoul' | 'goblin' | 'hydra' | 'kongra' | 'minotaur'
+  | 'orc' | 'orc_shaman' | 'rotwom' | 'slime' | 'snake' | 'vampire' | 'wasp';
 export type VocationId = 'knight' | 'paladin' | 'sorcerer' | 'druid';
+export type MagicEffectId = 'energy' | 'fire' | 'nature' | 'death' | 'holy' | 'healing' | 'ice';
+export type MissileSpriteId = 'energy' | 'fire' | 'nature' | 'death' | 'holy';
 export type EquipSlot =
   | 'elmo'
   | 'armadura'
@@ -88,8 +104,22 @@ export interface MonsterTemplate {
   respawnMs: number;
   goldMin: number;
   goldMax: number;
+  effectId?: MagicEffectId;
+  missileId?: MissileSpriteId;
+  abilities?: MonsterAbilityDef[];
   isDummy?: boolean;
   lootTable: Array<{ itemId: string; chance: number }>;
+}
+
+export interface MonsterAbilityDef {
+  id: string;
+  name: string;
+  range: number;
+  cooldownMs: number;
+  damageMultiplier: number;
+  areaRadius?: number;
+  manaDrain?: number;
+  slowMs?: number;
 }
 
 export interface ItemDef {
@@ -142,6 +172,8 @@ export interface HotkeyDef {
   cooldownMs: number;
   range?: number;
   itemId?: string;
+  effectId?: MagicEffectId;
+  missileId?: MissileSpriteId;
   icon: string;
   defaultAuto: boolean;
   desc: string;
@@ -193,6 +225,9 @@ export interface OutfitDef {
   exclusive?: boolean;
   accentHex: string;
   desc: string;
+  spriteSources?: Partial<
+    Record<'male' | 'female', { folder: string; firstAppearanceId: number; filenamePrefix: 'Appearances_' | 'Appearances_png_' }>
+  >;
 }
 
 export interface MountDef {
@@ -203,16 +238,8 @@ export interface MountDef {
   exclusive?: boolean;
   tintHex: string;
   desc: string;
+  spriteKey?: string;
 }
-
-export const TIBIA_COLOR_SWATCHES: Array<[number, number, number]> = [
-  [245, 245, 245], [235, 210, 155], [220, 175, 110], [185, 130, 75], [140, 90, 50], [95, 60, 35],
-  [250, 220, 80], [235, 165, 45], [215, 110, 35], [185, 50, 45], [135, 30, 30], [85, 20, 25],
-  [240, 145, 175], [205, 80, 140], [160, 55, 175], [115, 55, 160], [75, 45, 120], [50, 35, 85],
-  [125, 195, 245], [65, 145, 225], [35, 95, 185], [35, 65, 135], [40, 170, 165], [25, 115, 110],
-  [145, 220, 100], [85, 185, 70], [45, 135, 55], [30, 85, 40], [175, 180, 185], [125, 130, 135],
-  [85, 88, 92], [58, 60, 64], [38, 39, 42], [22, 22, 24], [212, 175, 55], [110, 225, 180],
-];
 
 export const OUTFITS: OutfitDef[] = [
   {
@@ -221,6 +248,10 @@ export const OUTFITS: OutfitDef[] = [
     tokenPrice: 0,
     accentHex: '#c8a64b',
     desc: 'Traje clássico de Aethel totalmente personalizável por cores.',
+    spriteSources: {
+      male: { folder: 'Citizen outfit male', firstAppearanceId: 15432, filenamePrefix: 'Appearances_png_' },
+      female: { folder: 'Citizen outfit female', firstAppearanceId: 11976, filenamePrefix: 'Appearances_png_' },
+    },
   },
   {
     id: 'knight_royal',
@@ -228,6 +259,10 @@ export const OUTFITS: OutfitDef[] = [
     tokenPrice: 0,
     accentHex: '#60a5fa',
     desc: 'Armadura leve da guarda inicial com detalhes reais.',
+    spriteSources: {
+      male: { folder: 'Knight outfit male', firstAppearanceId: 14136, filenamePrefix: 'Appearances_png_' },
+      female: { folder: 'Knight outfit female', firstAppearanceId: 10680, filenamePrefix: 'Appearances_png_' },
+    },
   },
   {
     id: 'hunter',
@@ -236,6 +271,10 @@ export const OUTFITS: OutfitDef[] = [
     exclusive: true,
     accentHex: '#34d399',
     desc: 'Traje exclusivo de batedor desbloqueável com Tokens.',
+    spriteSources: {
+      male: { folder: 'Hunter outfit male', firstAppearanceId: 14568, filenamePrefix: 'Appearances_png_' },
+      female: { folder: 'Hunter outfit female', firstAppearanceId: 11544, filenamePrefix: 'Appearances_png_' },
+    },
   },
   {
     id: 'mage_supreme',
@@ -244,6 +283,10 @@ export const OUTFITS: OutfitDef[] = [
     exclusive: true,
     accentHex: '#c084fc',
     desc: 'Manto arcano exclusivo com aura mística de Aethel.',
+    spriteSources: {
+      male: { folder: 'Mage outfit male', firstAppearanceId: 15000, filenamePrefix: 'Appearances_png_' },
+      female: { folder: 'Mage outfit female', firstAppearanceId: 12408, filenamePrefix: 'Appearances_png_' },
+    },
   },
   {
     id: 'noble_gold',
@@ -252,6 +295,9 @@ export const OUTFITS: OutfitDef[] = [
     exclusive: true,
     accentHex: '#fbbf24',
     desc: 'Vestimenta nobre com ornamentos dourados exclusivos.',
+    spriteSources: {
+      female: { folder: 'Nobleman female', firstAppearanceId: 9137, filenamePrefix: 'Appearances_' },
+    },
   },
   {
     id: 'demon_slayer',
@@ -260,6 +306,125 @@ export const OUTFITS: OutfitDef[] = [
     exclusive: true,
     accentHex: '#f87171',
     desc: 'Traje lendário forjado com brasas de Orshabaal.',
+  },
+  {
+    id: 'assassin',
+    name: 'Assassino',
+    tokenPrice: 15,
+    exclusive: true,
+    accentHex: '#64748b',
+    desc: 'Traje furtivo de Assassino.',
+    spriteSources: {
+      male: { folder: 'Assassins male', firstAppearanceId: 14321, filenamePrefix: 'Appearances_' },
+      female: { folder: 'Assassin female', firstAppearanceId: 16049, filenamePrefix: 'Appearances_' },
+    },
+  },
+  {
+    id: 'barbarian',
+    name: 'Bárbaro',
+    tokenPrice: 18,
+    exclusive: true,
+    accentHex: '#b45309',
+    desc: 'Vestes resistentes dos clãs bárbaros.',
+    spriteSources: {
+      male: { folder: 'Barbarian Male', firstAppearanceId: 10433, filenamePrefix: 'Appearances_' },
+      female: { folder: 'Barbarian female', firstAppearanceId: 12161, filenamePrefix: 'Appearances_' },
+    },
+  },
+  {
+    id: 'beggar',
+    name: 'Mendigo',
+    tokenPrice: 5,
+    exclusive: true,
+    accentHex: '#a16207',
+    desc: 'Roupas simples de viajante.',
+    spriteSources: {
+      male: { folder: 'Beggar male', firstAppearanceId: 14753, filenamePrefix: 'Appearances_' },
+      female: { folder: 'Beggar female', firstAppearanceId: 16481, filenamePrefix: 'Appearances_' },
+    },
+  },
+  {
+    id: 'druid',
+    name: 'Druida',
+    tokenPrice: 15,
+    exclusive: true,
+    accentHex: '#22c55e',
+    desc: 'Traje natural dos druidas.',
+    spriteSources: {
+      male: { folder: 'Druid Male', firstAppearanceId: 10865, filenamePrefix: 'Appearances_' },
+      female: { folder: 'Druid female', firstAppearanceId: 12593, filenamePrefix: 'Appearances_' },
+    },
+  },
+  {
+    id: 'oriental',
+    name: 'Oriental',
+    tokenPrice: 18,
+    exclusive: true,
+    accentHex: '#f97316',
+    desc: 'Traje tradicional das terras orientais.',
+    spriteSources: {
+      male: { folder: 'Oriental male', firstAppearanceId: 11729, filenamePrefix: 'Appearances_' },
+      female: { folder: 'Oriental female', firstAppearanceId: 13457, filenamePrefix: 'Appearances_' },
+    },
+  },
+  {
+    id: 'pirate',
+    name: 'Pirata',
+    tokenPrice: 20,
+    exclusive: true,
+    accentHex: '#38bdf8',
+    desc: 'Traje de capitão dos mares.',
+    spriteSources: {
+      male: { folder: 'Pirate male', firstAppearanceId: 13889, filenamePrefix: 'Appearances_' },
+      female: { folder: 'Pirate female', firstAppearanceId: 15617, filenamePrefix: 'Appearances_' },
+    },
+  },
+  {
+    id: 'shaman',
+    name: 'Xamã',
+    tokenPrice: 22,
+    exclusive: true,
+    accentHex: '#a855f7',
+    desc: 'Manto ritual dos xamãs.',
+    spriteSources: {
+      male: { folder: 'Shaman male', firstAppearanceId: 15185, filenamePrefix: 'Appearances_' },
+    },
+  },
+  {
+    id: 'summoner',
+    name: 'Invocador',
+    tokenPrice: 25,
+    exclusive: true,
+    accentHex: '#8b5cf6',
+    desc: 'Traje arcano dos invocadores.',
+    spriteSources: {
+      male: { folder: 'Summoner male', firstAppearanceId: 12840, filenamePrefix: 'Appearances_png_' },
+      female: { folder: 'Summoner outfit female', firstAppearanceId: 11112, filenamePrefix: 'Appearances_png_' },
+    },
+  },
+  {
+    id: 'warrior',
+    name: 'Guerreiro',
+    tokenPrice: 28,
+    exclusive: true,
+    accentHex: '#ef4444',
+    desc: 'Armadura dos guerreiros de elite.',
+    spriteSources: {
+      male: { folder: 'Warrior outfit  male', firstAppearanceId: 6977, filenamePrefix: 'Appearances_' },
+      female: { folder: 'Warrior female', firstAppearanceId: 10001, filenamePrefix: 'Appearances_' },
+    },
+  },
+  {
+    id: 'wizard',
+    name: 'Mago',
+    tokenPrice: 30,
+    exclusive: true,
+    accentHex: '#6366f1',
+    desc: 'Vestes clássicas dos magos.',
+    spriteSources: {
+      male: { folder: 'Wizard male', firstAppearanceId: 11297, filenamePrefix: 'Appearances_' },
+      female: { folder: 'Wizard Female', firstAppearanceId: 13025, filenamePrefix: 'Appearances_' },
+    },
   },
 ];
 
@@ -308,22 +473,37 @@ export const MOUNTS: MountDef[] = [
     tintHex: '#f87171',
     desc: 'Montaria mítica suprema (+25% de velocidade).',
   },
+  {
+    id: 'green_draptor',
+    name: 'Green Draptor',
+    tokenPrice: 18,
+    speedPct: 15,
+    exclusive: true,
+    tintHex: '#4ade80',
+    desc: 'Draptor veloz das selvas (+15% de velocidade).',
+    spriteKey: 'mount_green_draptor',
+  },
+  {
+    id: 'white_kongra',
+    name: 'White Kongra',
+    tokenPrice: 22,
+    speedPct: 17,
+    exclusive: true,
+    tintHex: '#e2e8f0',
+    desc: 'Kongra branco robusto (+17% de velocidade).',
+    spriteKey: 'mount_white_kongra',
+  },
+  {
+    id: 'white_pegasus',
+    name: 'White Pegasus',
+    tokenPrice: 30,
+    speedPct: 20,
+    exclusive: true,
+    tintHex: '#f8fafc',
+    desc: 'Pégaso branco encantado (+20% de velocidade).',
+    spriteKey: 'mount_white_pegasus',
+  },
 ];
-
-export const ADDON_DEFS = {
-  addon1: {
-    id: 'addon1' as const,
-    name: 'Addon 1 — Ombreiras & Capuz',
-    tokenPrice: 10,
-    desc: 'Adiciona ombreiras reforçadas e detalhe superior ao personagem.',
-  },
-  addon2: {
-    id: 'addon2' as const,
-    name: 'Addon 2 — Manto & Brasão Real',
-    tokenPrice: 16,
-    desc: 'Adiciona manto nobre e emblema de combate nas costas.',
-  },
-};
 
 /**
  * CONFIGURAÇÃO CENTRALIZADA DO JOGO
@@ -339,6 +519,8 @@ export const CONFIG = {
     overrides: {
       // Substitua qualquer sprite procedural por um .png 32x32 aqui:
       // player_down_0: '/assets/player_down_0.png',
+      // Addons usam uma imagem transparente por direção e frame, por exemplo:
+      // addon1_down_0: '/sprites/outfits/addons/addon1_down_0.png',
     } as Record<string, string>,
   },
 
@@ -475,6 +657,16 @@ export const CONFIG = {
     { monsterType: 'skeleton', goal: 75, bonusType: 'xp', bonusPct: 5, bonusLabel: '+5% XP', lore: 'Sentinela imortal das criptas profundas de Aethel.' },
     { monsterType: 'dragon_lord', goal: 45, bonusType: 'dmg', bonusPct: 6, bonusLabel: '+6% Dano', lore: 'Senhor dos dragões escarlates que incinera intrusos com fogo vivo.' },
     { monsterType: 'demon', goal: 40, bonusType: 'xp', bonusPct: 8, bonusLabel: '+8% XP', lore: 'Entidade abissal suprema das profundezas infernais.' },
+    ...Object.values(ADDITIONAL_MONSTERS)
+      .filter((monster): monster is MonsterTemplate => Boolean(monster))
+      .map((monster) => ({
+        monsterType: monster.id,
+        goal: 50,
+        bonusType: 'xp' as const,
+        bonusPct: 5,
+        bonusLabel: '+5% XP',
+        lore: `Criatura recém-catalogada: ${monster.name}.`,
+      })),
   ] as BestiaryDef[],
 
   achievements: [
@@ -486,137 +678,7 @@ export const CONFIG = {
     { id: 'ach_forge3', title: 'Mestre da Bigorna', desc: 'Refinar qualquer item até +3 na Forja.', target: 3, metric: 'forge', rewardText: 'Brilho Lendário' },
   ] as AchievementDef[],
 
-  zones: {
-    town: {
-      id: 'town',
-      name: 'Santuário de Aethel',
-      region: 'Cidade Inicial',
-      minLevel: 1,
-      maxLevel: 99,
-      description: 'Hub seguro com NPCs, Treinadores AFK e jogadores online.',
-      primaryMonster: 'dummy',
-      bossName: 'Guardião',
-      ambientDarkness: 0.08,
-      floorTheme: 'town',
-    },
-    meadow: {
-      id: 'meadow',
-      name: 'Relva dos Carrapatos',
-      region: 'Campina do Início',
-      minLevel: 1,
-      maxLevel: 6,
-      description: 'Campos abertos ideais para iniciantes e treino de espada.',
-      primaryMonster: 'tick',
-      secondaryMonster: 'rat',
-      bossName: 'Carrapato Alfa',
-      ambientDarkness: 0.12,
-      floorTheme: 'grass',
-    },
-    desert: {
-      id: 'desert',
-      name: 'Dunas do Escorpião',
-      region: 'Areias de Darama',
-      minLevel: 5,
-      maxLevel: 12,
-      description: 'Deserto dourado com escorpiões venenosos e ruínas antigas.',
-      primaryMonster: 'scorpion',
-      secondaryMonster: 'rat',
-      bossName: 'Rei Escorpião',
-      ambientDarkness: 0.18,
-      floorTheme: 'sand',
-    },
-    oasis: {
-      id: 'oasis',
-      name: 'Oásis Seco',
-      region: 'Areias Escaldantes',
-      minLevel: 10,
-      maxLevel: 20,
-      description: 'Desfiladeiro de palmeiras dominado pelas velozes Mantis da Areia.',
-      primaryMonster: 'mantis',
-      secondaryMonster: 'scorpion',
-      bossName: 'Matriarca Mantis',
-      ambientDarkness: 0.2,
-      floorTheme: 'sand',
-    },
-    ruins: {
-      id: 'ruins',
-      name: 'Ruínas da Viúva',
-      region: 'Templo Esquecido',
-      minLevel: 16,
-      maxLevel: 28,
-      description: 'Muralhas em ruínas tomadas por Aranhas Viúvas gigantes.',
-      primaryMonster: 'spider',
-      secondaryMonster: 'mantis',
-      bossName: 'Rainha Viúva',
-      ambientDarkness: 0.38,
-      floorTheme: 'ruins',
-    },
-    catacomb: {
-      id: 'catacomb',
-      name: 'Catacumbas Sombrias',
-      region: 'Cripta Abissal',
-      minLevel: 24,
-      maxLevel: 50,
-      description: 'Salões escuros guardados por Esqueletos Guardiões e relíquias raras.',
-      primaryMonster: 'skeleton',
-      secondaryMonster: 'spider',
-      bossName: 'Lich Guardião',
-      ambientDarkness: 0.54,
-      floorTheme: 'catacomb',
-    },
-    gs_cave: {
-      id: 'gs_cave',
-      name: 'Caverna da Giant Spider',
-      region: 'Teia Profunda',
-      minLevel: 22,
-      maxLevel: 36,
-      description: 'Gruta tomada por Giant Spiders gigantes e seda venenosa.',
-      primaryMonster: 'giant_spider',
-      secondaryMonster: 'spider',
-      bossName: 'The Old Widow',
-      ambientDarkness: 0.34,
-      floorTheme: 'ruins',
-    },
-    dl_cave: {
-      id: 'dl_cave',
-      name: 'Covil do Dragon Lord',
-      region: 'Fendas Vulcânicas',
-      minLevel: 32,
-      maxLevel: 48,
-      description: 'Cânion de magma dominado pelos temíveis Dragon Lords.',
-      primaryMonster: 'dragon_lord',
-      secondaryMonster: 'dragon',
-      bossName: 'Demodras',
-      ambientDarkness: 0.28,
-      floorTheme: 'sand',
-    },
-    demon_cave: {
-      id: 'demon_cave',
-      name: 'Santuário dos Demons',
-      region: 'Abismo Infernal',
-      minLevel: 45,
-      maxLevel: 75,
-      description: 'Altar sombrio guardado por poderosos Demons ancestrais.',
-      primaryMonster: 'demon',
-      secondaryMonster: 'dragon_lord',
-      bossName: 'Orshabaal',
-      ambientDarkness: 0.45,
-      floorTheme: 'catacomb',
-    },
-    gruta_norte: {
-      id: 'gruta_norte',
-      name: 'Gruta do Norte',
-      region: 'Cavernas Glaciais',
-      minLevel: 88,
-      maxLevel: 93,
-      description: 'Caverna glacial estilo Tibia com piso de gelo fissurado, abismos de rocha escura, blocos de cristal azulado e braseiros acesos.',
-      primaryMonster: 'skeleton',
-      secondaryMonster: 'giant_spider',
-      bossName: 'Lich Glacial',
-      ambientDarkness: 0.3,
-      floorTheme: 'ice',
-    },
-  } as Record<ZoneId, ZoneDef>,
+  zones: HUNT_ZONES,
 
   monsters: {
     dummy: {
@@ -785,6 +847,7 @@ export const CONFIG = {
         { itemId: 'crystalline_arrows', chance: 0.05 },
       ],
     },
+    ...ADDITIONAL_MONSTERS,
   } as Record<MonsterKey, MonsterTemplate>,
 
   items: {
@@ -1099,31 +1162,53 @@ export const CONFIG = {
     sustain: ['exura', 'exura_gran', 'utani_hur', 'utamo_vita', 'hp_potion', 'mp_potion'],
   } as Record<HotkeyPresetId, string[]>,
 
-  hotkeys: [
-    { key: 'F1',  id: 'exura',      name: 'Light Healing',     type: 'heal',        mana: 14, power: 76,  cooldownMs: 1600,  range: 0,   icon: 'spell_f1',  defaultAuto: true,  desc: 'Cura instantânea rápida.' },
-    { key: 'F2',  id: 'exura_gran', name: 'Intense Healing',   type: 'heal',        mana: 28, power: 165, cooldownMs: 4000,  range: 0,   icon: 'spell_f2',  defaultAuto: true,  desc: 'Cura avançada para emergências.' },
-    { key: 'F3',  id: 'exori',      name: 'Whirlwind Exori',   type: 'aoe',         mana: 20, mult: 1.75, cooldownMs: 2500,  range: 1.6, icon: 'spell_f3',  defaultAuto: true,  desc: 'Golpe giratório em área ao redor.' },
-    { key: 'F4',  id: 'exori_hur',  name: 'Energy Strike',     type: 'ranged',      mana: 15, mult: 1.45, cooldownMs: 1900,  range: 4.5, icon: 'spell_f4',  defaultAuto: true,  desc: 'Lança energia espiritual à distância.' },
-    { key: 'F5',  id: 'exori_gran', name: 'Fierce Berserk',    type: 'aoe',         mana: 36, mult: 2.5,  cooldownMs: 5200,  range: 1.8, icon: 'spell_f5',  defaultAuto: false, desc: 'Impacto devastador em monstros próximos.' },
-    { key: 'F6',  id: 'sd_rune',    name: 'Sudden Death',      type: 'ranged',      mana: 25, mult: 2.25, cooldownMs: 3400,  range: 5.0, icon: 'spell_f6',  defaultAuto: false, desc: 'Runa sombria de alto dano em alvo único.' },
-    { key: 'F7',  id: 'gfb_rune',   name: 'Great Fireball',    type: 'ranged_aoe',  mana: 30, mult: 1.8,  cooldownMs: 4200,  range: 4.5, icon: 'spell_f7',  defaultAuto: false, desc: 'Explosão de fogo em área.' },
-    { key: 'F8',  id: 'utani_hur',  name: 'Haste (Utani Hur)', type: 'buff_haste',  mana: 20, durationMs: 14000, cooldownMs: 14000, range: 0, icon: 'spell_f8', defaultAuto: true, desc: '+35% velocidade de movimento por 14s.' },
-    { key: 'F9',  id: 'utamo_vita', name: 'Aegis Arcana',      type: 'buff_shield', mana: 24, durationMs: 14000, cooldownMs: 15000, range: 0, icon: 'spell_f9', defaultAuto: false, desc: '+35% defesa e aura luminosa por 14s.' },
-    { key: 'F10', id: 'exori_mas',  name: 'Divine Quake',      type: 'aoe',         mana: 42, mult: 2.75, cooldownMs: 7000,  range: 2.6, icon: 'spell_f10', defaultAuto: false, desc: 'Onda sísmica sagrada em raio amplo.' },
-    { key: 'F11', id: 'hp_potion',  name: 'Poção de Vida',     type: 'potion',      itemId: 'health_potion', cooldownMs: 1100, icon: 'potion_red',  defaultAuto: true, desc: 'Bebe uma Poção de Vida da mochila.' },
-    { key: 'F12', id: 'mp_potion',  name: 'Poção de Mana',     type: 'potion',      itemId: 'mana_potion',   cooldownMs: 1100, icon: 'potion_blue', defaultAuto: true, desc: 'Bebe uma Poção de Mana da mochila.' },
-  ] as HotkeyDef[],
+  hotkeys: PLAYER_SPELLS,
 };
 
 export function getHotkeysForVocation(voc: VocationId): HotkeyDef[] {
   const base = CONFIG.hotkeys;
+  const visuals: Record<VocationId, Record<string, Partial<HotkeyDef>>> = {
+    knight: {
+      exori: { effectId: 'holy' },
+      exori_hur: { effectId: 'energy', missileId: 'energy' },
+      exori_gran: { effectId: 'holy' },
+      exori_mas: { effectId: 'holy' },
+    },
+    paladin: {
+      exori: { effectId: 'holy' },
+      exori_hur: { effectId: 'holy', missileId: 'holy' },
+      exori_gran: { effectId: 'holy', missileId: 'holy' },
+      sd_rune: { effectId: 'holy', missileId: 'holy' },
+      gfb_rune: { effectId: 'holy', missileId: 'holy' },
+      exori_mas: { effectId: 'holy' },
+    },
+    sorcerer: {
+      exori: { effectId: 'fire' },
+      exori_hur: { effectId: 'fire', missileId: 'fire' },
+      exori_gran: { effectId: 'fire' },
+      sd_rune: { effectId: 'death', missileId: 'death' },
+      gfb_rune: { effectId: 'fire', missileId: 'fire' },
+      exori_mas: { effectId: 'fire' },
+    },
+    druid: {
+      exori: { effectId: 'nature' },
+      exori_hur: { effectId: 'ice', missileId: 'nature' },
+      exori_gran: { effectId: 'nature' },
+      sd_rune: { effectId: 'ice', missileId: 'nature' },
+      gfb_rune: { effectId: 'nature', missileId: 'nature' },
+      exori_mas: { effectId: 'ice' },
+    },
+  };
+  const applyVisuals = (hotkeys: HotkeyDef[]) =>
+    hotkeys.map((hk) => ({ ...hk, ...visuals[voc][hk.id] }));
+
   if (voc === 'knight') {
     const kMap: Record<string, Partial<HotkeyDef>> = {
       exura: { name: 'Exura Ico', mana: 12, power: 85, desc: 'Wound Cleansing: cura física rápida para cavaleiros.' },
       exura_gran: { name: 'Exura Gran Ico', mana: 28, power: 185, desc: 'Cura intensa de emergência para cavaleiros.' },
       utamo_vita: { name: 'Utamo Tempo', desc: 'Postura Protetora (+35% defesa por 14s).' },
     };
-    return base.map((hk) => (kMap[hk.id] ? { ...hk, ...kMap[hk.id] } : hk));
+    return applyVisuals(base.map((hk) => (kMap[hk.id] ? { ...hk, ...kMap[hk.id] } : hk)));
   }
 
   const overrides: Record<Exclude<VocationId, 'knight'>, Record<string, Partial<HotkeyDef>>> = {
@@ -1162,6 +1247,6 @@ export function getHotkeysForVocation(voc: VocationId): HotkeyDef[] {
   };
 
   const map = overrides[voc];
-  return base.map((hk) => (map[hk.id] ? { ...hk, ...map[hk.id] } : hk));
+  return applyVisuals(base.map((hk) => (map[hk.id] ? { ...hk, ...map[hk.id] } : hk)));
 }
 

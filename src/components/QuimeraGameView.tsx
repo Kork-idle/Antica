@@ -342,6 +342,7 @@ export const QuimeraGameView: React.FC<QuimeraGameViewProps> = ({
       id: character.id,
       name: character.name,
       vocation: character.charClass,
+      sex: character.sex,
       level: character.level,
       xp: character.xp ?? 0,
       gold: character.gold ?? 0,

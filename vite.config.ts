@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+import {OUTFITS} from './src/game/config.ts';
 
 export default defineConfig(() => {
   return {
@@ -49,9 +50,18 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['assets/aistudio/**'],
+          globIgnores: ['assets/aistudio/**', 'assets/Appearances*.png', 'Outfits/**'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\/(?:assets\/Appearances[^/]*|Outfits\/.*\/Appearances[^/]*)\.png$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'appearance-sprites',
+                expiration: {maxEntries: 1500, maxAgeSeconds: 60 * 60 * 24 * 30},
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -73,7 +83,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
@@ -90,8 +100,35 @@ export default defineConfig(() => {
           const distDir = path.resolve(__dirname, 'dist');
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
+          const outfitsDir = path.resolve(__dirname, 'Outfits');
+          const distOutfits = path.resolve(distDir, 'Outfits');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          if (fs.existsSync(distDir) && fs.existsSync(outfitsDir)) {
+            const outfitFirstIds = new Map<string, number>();
+            for (const outfit of OUTFITS) {
+              for (const source of Object.values(outfit.spriteSources || {})) {
+                if (source) outfitFirstIds.set(source.folder, source.firstAppearanceId);
+              }
+            }
+            fs.cpSync(outfitsDir, distOutfits, {
+              recursive: true,
+              force: true,
+              filter(sourcePath: string): boolean {
+                const relativePath = path.relative(outfitsDir, sourcePath);
+                if (!relativePath) return true;
+                const [folder, ...parts] = relativePath.split(path.sep);
+                const firstId = outfitFirstIds.get(folder);
+                if (firstId === undefined) return false;
+                if (parts.length === 0) return true;
+                if (parts.length !== 1) return false;
+                const fileMatch = path.basename(sourcePath).match(/^Appearances(?:_png)?_(\d+)\.png$/);
+                if (!fileMatch) return false;
+                const appearanceId = Number(fileMatch[1]);
+                return appearanceId >= firstId && appearanceId < firstId + 144;
+              },
+            });
           }
         },
       },
@@ -100,6 +137,7 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      assetsInlineLimit: 0,
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

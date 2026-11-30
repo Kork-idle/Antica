@@ -1,4 +1,16 @@
-import { CONFIG, Direction, VocationId } from './config';
+import {
+  CONFIG,
+  Direction,
+  MagicEffectId,
+  MissileSpriteId,
+  MonsterKey,
+  OUTFITS,
+  VocationId,
+} from './config';
+import {
+  MAGIC_EFFECT_APPEARANCES,
+  MISSILE_APPEARANCE_BY_ID,
+} from './data/missiles';
 import { buildAllSvgIconUrls } from './svgIcons';
 
 type SpriteSource = HTMLCanvasElement | HTMLImageElement;
@@ -1412,36 +1424,41 @@ function registerMonster(kind: MonsterSpriteKind) {
 
 const realSpriteKeys = new Set<string>();
 const TINT_DIRS: Direction[] = ['up', 'right', 'down', 'left'];
-
-const CITIZEN_VOC_COLORS: Record<
-  VocationId,
-  { head: [number, number, number]; body: [number, number, number]; legs: [number, number, number]; feet: [number, number, number] }
-> = {
-  knight: {
-    head: [217, 130, 48],
-    body: [220, 45, 45],
-    legs: [110, 128, 152],
-    feet: [92, 52, 24],
+const monsterAssetUrls = import.meta.glob<string>('../../monster/*/*.png', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const mountAssetUrls = import.meta.glob<string>('../../Mounts/*/*.png', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const magicEffectAssetUrls = import.meta.glob<string>([
+  '../../all sprites/efeitos magia/png/Appearances_000[0-8].png',
+  '../../all sprites/efeitos magia/png/Appearances_0029.png',
+  '../../all sprites/efeitos magia/png/Appearances_003[0-5].png',
+  '../../all sprites/efeitos magia/png/Appearances_006[0-3].png',
+  '../../all sprites/efeitos magia/png/Appearances_008[0-9].png',
+  '../../all sprites/efeitos magia/png/Appearances_009[0-5].png',
+  '../../all sprites/efeitos magia/png/Appearances_018[8-9].png',
+  '../../all sprites/efeitos magia/png/Appearances_019[0-9].png',
+  '../../all sprites/efeitos magia/png/Appearances_020[0-7].png',
+  '../../all sprites/efeitos magia/png/Appearances_010[4-9].png',
+  '../../all sprites/efeitos magia/png/Appearances_011[0-1].png',
+], {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const magicMissileAssetUrls = import.meta.glob<string>(
+  '../../all sprites/missiles/png/Appearances_*.png',
+  {
+    eager: true,
+    query: '?url',
+    import: 'default',
   },
-  paladin: {
-    head: [250, 214, 92],
-    body: [214, 148, 32],
-    legs: [34, 138, 72],
-    feet: [115, 62, 24],
-  },
-  sorcerer: {
-    head: [66, 56, 138],
-    body: [142, 68, 245],
-    legs: [68, 52, 136],
-    feet: [38, 42, 68],
-  },
-  druid: {
-    head: [158, 92, 42],
-    body: [34, 182, 92],
-    legs: [24, 118, 78],
-    feet: [96, 54, 24],
-  },
-};
+);
 
 function loadTibia36Sheet(
   keyPrefix: string,
@@ -1464,6 +1481,114 @@ function loadTibia36Sheet(
       }
     };
     img.src = url;
+  }
+}
+
+function getIndexedAssetUrl(assets: Record<string, string>, index: number): string | null {
+  const filename = `Appearances_${String(index).padStart(4, '0')}.png`;
+  return Object.entries(assets).find(([path]) => path.endsWith(`/${filename}`))?.[1] || null;
+}
+
+function loadAppearanceAssets(assets: Record<string, string>, assetType: 'monster' | 'mount') {
+  const groups = new Map<string, Array<{ index: number; url: string }>>();
+  const folderPattern =
+    assetType === 'monster'
+      ? /monster\/([^/]+)\/Appearances_png_(\d+)\.png$/
+      : /Mounts\/([^/]+)\/Appearances_png_(\d+)\.png$/;
+
+  for (const [path, url] of Object.entries(assets)) {
+    const match = path.match(folderPattern);
+    if (!match) continue;
+    const folder = match[1];
+    const index = Number(match[2]);
+    const frames = groups.get(folder) || [];
+    frames.push({ index, url });
+    groups.set(folder, frames);
+  }
+
+  for (const [folder, frames] of groups) {
+    frames.sort((a, b) => a.index - b.index);
+    const slug = folder.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const prefix = assetType === 'monster' ? slug : `mount_${slug}`;
+    const phaseCount = Math.max(1, Math.ceil(Math.min(36, frames.length) / 4));
+
+    frames.slice(0, 36).forEach((frame, frameIndex) => {
+      const aliases: string[] = [];
+      for (let phase = 0; phase < 9; phase++) {
+        for (let dirIndex = 0; dirIndex < TINT_DIRS.length; dirIndex++) {
+          const sourceIndex = Math.min((phase % phaseCount) * 4 + dirIndex, frames.length - 1);
+          if (sourceIndex === frameIndex) {
+            aliases.push(`${prefix}_${TINT_DIRS[dirIndex]}_${phase}`);
+          }
+        }
+      }
+      if (aliases.length === 0) return;
+
+      const img = new Image();
+      img.onload = () => {
+        for (const key of aliases) {
+          cache.set(key, img);
+          realSpriteKeys.add(key);
+          dataUrlCache.delete(key);
+        }
+        if (aliases.includes(`${prefix}_${TINT_DIRS[2]}_0`)) {
+          listeners.forEach((fn) => fn());
+        }
+      };
+      img.onerror = () => console.error(`Unable to load sprite asset: ${frame.url}`);
+      img.src = frame.url;
+    });
+  }
+}
+
+function loadMagicAssets() {
+  for (const [effectId, frameIds] of Object.entries(MAGIC_EFFECT_APPEARANCES) as Array<[MagicEffectId, number[]]>) {
+    frameIds.forEach((frameId, phase) => {
+      const url = getIndexedAssetUrl(magicEffectAssetUrls, frameId);
+      if (!url) {
+        console.error(`Missing magic effect sprite ${frameId} for ${effectId}.`);
+        return;
+      }
+      const key = `magic_effect_${effectId}_${phase}`;
+      const img = new Image();
+      img.onload = () => {
+        cache.set(key, img);
+        realSpriteKeys.add(key);
+        listeners.forEach((fn) => fn());
+      };
+      img.onerror = () => console.error(`Unable to load magic effect sprite: ${url}`);
+      img.src = url;
+    });
+  }
+
+  const foundMissileIds = new Set<number>();
+  for (const [path, url] of Object.entries(magicMissileAssetUrls)) {
+    const match = path.match(/Appearances_(\d+)\.png$/);
+    if (!match) continue;
+    const appearanceId = Number(match[1]);
+    foundMissileIds.add(appearanceId);
+    const img = new Image();
+    img.onload = () => {
+      const spriteKey = `missile_sprite_${appearanceId}`;
+      cache.set(spriteKey, img);
+      realSpriteKeys.add(spriteKey);
+      for (const [missileId, mappedId] of Object.entries(MISSILE_APPEARANCE_BY_ID)) {
+        if (mappedId === appearanceId) {
+          const alias = `magic_missile_${missileId}`;
+          cache.set(alias, img);
+          realSpriteKeys.add(alias);
+        }
+      }
+      listeners.forEach((fn) => fn());
+    };
+    img.onerror = () => console.error(`Unable to load missile sprite ${appearanceId}: ${url}`);
+    img.src = url;
+  }
+
+  for (const [missileId, appearanceId] of Object.entries(MISSILE_APPEARANCE_BY_ID)) {
+    if (!foundMissileIds.has(appearanceId)) {
+      console.error(`Missing missile sprite ${appearanceId} for ${missileId}.`);
+    }
   }
 }
 
@@ -1522,57 +1647,32 @@ function tintCitizenFrameWithPalette(
   return c;
 }
 
-function tintCitizenFrame(baseImg: HTMLImageElement, maskImg: HTMLImageElement, voc: VocationId): HTMLCanvasElement {
-  return tintCitizenFrameWithPalette(baseImg, maskImg, CITIZEN_VOC_COLORS[voc]);
-}
+const outfitRawImages = new Map<string, HTMLImageElement>();
+const outfitImageErrors = new Set<string>();
+const outfitFrameCache = new Map<string, SpriteSource>();
 
-const citizenRawBases: Array<HTMLImageElement | null> = new Array(72).fill(null);
-const citizenRawMasks: Array<HTMLImageElement | null> = new Array(72).fill(null);
-
-function getCitizenPairIndex(mounted: boolean, dir: Direction, phase: number): number {
+function getOutfitPairIndex(dir: Direction, phase: number): number {
   const dirIdx = TINT_DIRS.indexOf(dir);
-  const clampedPhase = Math.max(0, Math.min(8, phase));
-  return clampedPhase * 8 + (mounted ? 4 : 0) + (dirIdx >= 0 ? dirIdx : 0);
+  const animationPhase = Math.floor(Math.max(0, phase)) % 6;
+  return animationPhase * 12 + (dirIdx >= 0 ? dirIdx : 0);
 }
 
-function loadCitizenMaleOutfit() {
-  const vocs: VocationId[] = ['knight', 'paladin', 'sorcerer', 'druid'];
-
-  const tryBuildPair = (pairIdx: number) => {
-    const b = citizenRawBases[pairIdx];
-    const m = citizenRawMasks[pairIdx];
-    if (!b || !m) return;
-    const phase = Math.floor(pairIdx / 8);
-    const withinPhase = pairIdx % 8;
-    const mounted = withinPhase >= 4;
-    const dir = TINT_DIRS[withinPhase % 4];
-    const mountTag = mounted ? 'm' : 'u';
-
-    for (const voc of vocs) {
-      const key = `citizen_${voc}_${mountTag}_${dir}_${phase}`;
-      cache.set(key, tintCitizenFrame(b, m, voc));
-      realSpriteKeys.add(key);
-    }
-    if (phase === 0 && dir === 'down') {
-      listeners.forEach((fn) => fn());
-    }
-  };
-
-  for (let pairIdx = 0; pairIdx < 72; pairIdx++) {
-    const baseImg = new Image();
-    baseImg.onload = () => {
-      citizenRawBases[pairIdx] = baseImg;
-      tryBuildPair(pairIdx);
+function getOutfitImage(url: string): HTMLImageElement | null {
+  let img = outfitRawImages.get(url);
+  if (!img) {
+    if (outfitImageErrors.has(url)) return null;
+    img = new Image();
+    outfitRawImages.set(url, img);
+    img.onload = () => listeners.forEach((fn) => fn());
+    img.onerror = () => {
+      outfitImageErrors.add(url);
+      outfitRawImages.delete(url);
+      console.error(`Unable to load outfit sprite asset: ${url}`);
     };
-    baseImg.src = `/sprites/outfits/citizen_male/${pairIdx * 2}.png`;
-
-    const maskImg = new Image();
-    maskImg.onload = () => {
-      citizenRawMasks[pairIdx] = maskImg;
-      tryBuildPair(pairIdx);
-    };
-    maskImg.src = `/sprites/outfits/citizen_male/${pairIdx * 2 + 1}.png`;
+    img.src = url;
+    return null;
   }
+  return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
 export const SpriteEngine = {
@@ -1604,21 +1704,42 @@ export const SpriteEngine = {
     registerMonster('dragon');
     registerMonster('dummy');
 
-    // Fallbacks síncronos para os novos monstros até os PNGs 64x64 carregarem
+    const creatureFallbacks: Partial<Record<MonsterKey, MonsterSpriteKind>> = {
+      ancient_scarab: 'scorpion',
+      banshee: 'skeleton',
+      beholder: 'spider',
+      cyclops: 'skeleton',
+      demon_skeleton: 'skeleton',
+      dwarf_guard: 'skeleton',
+      ghoul: 'skeleton',
+      goblin: 'rat',
+      hydra: 'dragon',
+      kongra: 'rat',
+      minotaur: 'skeleton',
+      orc: 'skeleton',
+      orc_shaman: 'skeleton',
+      rotwom: 'rat',
+      slime: 'tick',
+      snake: 'rat',
+      vampire: 'skeleton',
+      wasp: 'tick',
+    };
     for (const dir of ['down', 'up', 'left', 'right'] as const) {
       for (const f of [0, 1, 2] as const) {
         cache.set(`giant_spider_${dir}_${f}`, cache.get(`spider_${dir}_${f}`)!);
         cache.set(`dragon_lord_${dir}_${f}`, cache.get(`dragon_${dir}_${f}`)!);
         cache.set(`demon_${dir}_${f}`, cache.get(`skeleton_${dir}_${f}`)!);
+        for (const [monster, fallback] of Object.entries(creatureFallbacks)) {
+          cache.set(`${monster}_${dir}_${f}`, cache.get(`${fallback}_${dir}_${f}`)!);
+        }
       }
     }
 
-    // Sprites PNG 64x64 enviados pelo usuário (Monstros, Montaria e Outfit Citizen Male)
-    loadTibia36Sheet('giant_spider', '/sprites/monsters/giant_spider');
-    loadTibia36Sheet('dragon_lord', '/sprites/monsters/dragon_lord');
-    loadTibia36Sheet('demon', '/sprites/monsters/demon');
+    // Sprites PNG das criaturas e montarias enviados no workspace.
+    loadAppearanceAssets(monsterAssetUrls, 'monster');
+    loadAppearanceAssets(mountAssetUrls, 'mount');
     loadTibia36Sheet('mount_cavalo_colorido', '/sprites/mounts/cavalo_colorido');
-    loadCitizenMaleOutfit();
+    loadMagicAssets();
 
     // Terrenos & Props 2.5D Estilizados (128x128 com 4 variantes)
     cache.set('tile_sand_0', drawTilePoly('sand', ['#e6c882', '#d7b467', '#f0d799', '#c7a050'], 0));
@@ -1721,9 +1842,11 @@ export const SpriteEngine = {
       const img = new Image();
       img.onload = () => {
         cache.set(key, img);
+        realSpriteKeys.add(key);
         dataUrlCache.set(key, url);
         listeners.forEach((fn) => fn());
       };
+      img.onerror = () => console.error(`Unable to load sprite override "${key}": ${url}`);
       img.src = url;
     });
   },
@@ -1739,8 +1862,89 @@ export const SpriteEngine = {
     return cache.get(key) || null;
   },
 
+  getMagicEffectFrame(effectId: MagicEffectId, progress: number): SpriteSource | null {
+    if (!initialized) this.init();
+    const frames = MAGIC_EFFECT_APPEARANCES[effectId];
+    const frame = Math.min(frames.length - 1, Math.floor(Math.max(0, progress) * frames.length));
+    return cache.get(`magic_effect_${effectId}_${frame}`) || null;
+  },
+
+  getMissileSprite(missileId: MissileSpriteId | number): SpriteSource | null {
+    if (!initialized) this.init();
+    const key =
+      typeof missileId === 'number'
+        ? `missile_sprite_${missileId}`
+        : `magic_missile_${missileId}`;
+    return cache.get(key) || null;
+  },
+
+  getAvailableMissileIds(): number[] {
+    return Object.keys(magicMissileAssetUrls)
+      .map((path) => path.match(/Appearances_(\d+)\.png$/))
+      .filter((match): match is RegExpMatchArray => match !== null)
+      .map((match) => Number(match[1]))
+      .sort((a, b) => a - b);
+  },
+
+  getOutfitFrame(
+    outfitId: string,
+    sex: 'male' | 'female',
+    dir: Direction,
+    phase: number,
+    colors: {
+      head: [number, number, number];
+      body: [number, number, number];
+      legs: [number, number, number];
+      feet: [number, number, number];
+    },
+  ): SpriteSource | null {
+    if (!initialized) this.init();
+    const source = OUTFITS.find((outfit) => outfit.id === outfitId)?.spriteSources?.[sex];
+    if (!source) return null;
+
+    const pairIndex = getOutfitPairIndex(dir, phase);
+    const firstId = source.firstAppearanceId + pairIndex * 2;
+    const folderUrl = `/Outfits/${encodeURIComponent(source.folder)}/${source.filenamePrefix}`;
+    const base = getOutfitImage(`${folderUrl}${firstId}.png`);
+    const mask = getOutfitImage(`${folderUrl}${firstId + 1}.png`);
+    if (!base || !mask) return null;
+
+    const key = [
+      outfitId,
+      sex,
+      pairIndex,
+      colors.head.join('-'),
+      colors.body.join('-'),
+      colors.legs.join('-'),
+      colors.feet.join('-'),
+    ].join('_');
+    let rendered = outfitFrameCache.get(key);
+    if (!rendered) {
+      rendered = tintCitizenFrameWithPalette(base, mask, colors);
+      outfitFrameCache.set(key, rendered);
+    }
+    return rendered;
+  },
+
+  getOutfitFrameUrl(
+    outfitId: string,
+    sex: 'male' | 'female',
+    dir: Direction,
+    colors: {
+      head: [number, number, number];
+      body: [number, number, number];
+      legs: [number, number, number];
+      feet: [number, number, number];
+    },
+  ): string {
+    const frame = this.getOutfitFrame(outfitId, sex, dir, 0, colors);
+    if (!frame) return '';
+    if (frame instanceof HTMLImageElement) return frame.src;
+    return frame.toDataURL();
+  },
+
   getCitizenCustom(
-    mounted: boolean,
+    _mounted: boolean,
     dir: Direction,
     phase: number,
     head: [number, number, number],
@@ -1748,17 +1952,7 @@ export const SpriteEngine = {
     legs: [number, number, number],
     feet: [number, number, number],
   ): SpriteSource | null {
-    if (!initialized) this.init();
-    const pairIdx = getCitizenPairIndex(mounted, dir, phase);
-    const b = citizenRawBases[pairIdx];
-    const m = citizenRawMasks[pairIdx];
-    if (!b || !m) return null;
-    const cacheKey = `citizen_custom_${pairIdx}_${head.join('-')}_${body.join('-')}_${legs.join('-')}_${feet.join('-')}`;
-    const existing = cache.get(cacheKey);
-    if (existing) return existing;
-    const rendered = tintCitizenFrameWithPalette(b, m, { head, body, legs, feet });
-    cache.set(cacheKey, rendered);
-    return rendered;
+    return this.getOutfitFrame('citizen', 'male', dir, phase, { head, body, legs, feet });
   },
 
   getCitizenCustomUrl(

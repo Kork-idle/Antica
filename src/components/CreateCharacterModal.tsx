@@ -314,7 +314,7 @@ export const CreateCharacterModal: React.FC<CreateCharacterModalProps> = ({
                           style={{ backgroundColor: outfit[part] }}
                         />
                         <span className="truncate">
-                          {t.createCharacter.parts[part]}
+                          {part === 'hair' ? 'Head' : t.createCharacter.parts[part]}
                         </span>
                       </button>
                     );

@@ -5,10 +5,12 @@ import {
   EquipSlot,
   getHotkeysForVocation,
   HotkeyPresetId,
+  MagicEffectId,
   MarketHistoryEntry,
   MarketOffer,
   MonsterKey,
   MOUNTS,
+  MissileSpriteId,
   OUTFITS,
   OutfitColors,
   Rarity,
@@ -21,6 +23,7 @@ import {
 import { MapProp, NpcEntity, SpawnPoint, WorldMap } from './map';
 import { SoundFX } from './sound';
 import { SpriteEngine } from './sprites';
+import { drawPlayerAddon } from './rendering/playerAddons';
 
 export interface BackpackSlot {
   itemId: string;
@@ -75,6 +78,7 @@ export interface CharacterProfileInit {
   id: string;
   name: string;
   vocation: VocationId;
+  sex?: 'male' | 'female';
   level: number;
   xp?: number;
   gold?: number;
@@ -90,6 +94,7 @@ export interface GameState {
     dir: Direction;
     moving: boolean;
     vocation: VocationId;
+    sex: 'male' | 'female';
     level: number;
     xp: number;
     hp: number;
@@ -105,6 +110,7 @@ export interface GameState {
     shieldProg: number;
     gold: number;
     hasteUntil: number;
+    slowUntil: number;
     shieldUntil: number;
     manaShieldUntil: number;
     regenUntil: number;
@@ -123,6 +129,7 @@ export interface GameState {
     unlockedAddons: { addon1: boolean; addon2: boolean };
   };
   currentZone: ZoneId;
+  gmSamCoinGrantClaimed: boolean;
   currentFloor: 0 | 1;
   equipment: Record<EquipSlot, string | null>;
   equipUpgrades: Record<EquipSlot, number>;
@@ -196,6 +203,7 @@ export interface MonsterInstance {
   alive: boolean;
   respawnAt: number;
   lastAttackAt: number;
+  lastAbilityAt: number;
   lastMoveAt: number;
   poisonUntil?: number;
   poisonTickAt?: number;
@@ -223,6 +231,7 @@ interface VisualEffect {
   duration: number;
   kind?: EffectKind;
   angle?: number;
+  spriteId?: MagicEffectId;
 }
 
 interface FloatingText {
@@ -243,7 +252,8 @@ interface Projectile {
   color: string;
   createdAt: number;
   duration: number;
-  kind?: 'orb' | 'arrow';
+  kind?: 'orb' | 'arrow' | 'sprite';
+  missileId?: MissileSpriteId | number;
 }
 
 interface HitParticle {
@@ -271,6 +281,7 @@ export interface HUDSnapshot {
   now: number;
   playerName: string;
   vocation: VocationId;
+  sex: 'male' | 'female';
   vocationName: string;
   vocationTitle: string;
   level: number;
@@ -477,10 +488,20 @@ export class GameEngine {
     if (this.hadSavedState) {
       this.applyOfflineProgress();
     }
+    this.grantGmSamCoinsOnce();
   }
 
   private getSaveKey(): string {
     return this.charInit ? `${CONFIG.saveKey}_char_${this.charInit.id}` : CONFIG.saveKey;
+  }
+
+  private grantGmSamCoinsOnce() {
+    const player = this.state.player;
+    if (player.name.trim().toLocaleLowerCase() !== 'gm sam' || this.state.gmSamCoinGrantClaimed) return;
+    player.tokens += 99999;
+    this.state.gmSamCoinGrantClaimed = true;
+    this.addChat('local', 'Crédito único de 99.999 Antica Coins aplicado ao GM Sam.', 'log-loot');
+    this.saveGame();
   }
 
   private ensureValidPlayerPosition() {
@@ -526,6 +547,7 @@ export class GameEngine {
         dir: 'down',
         moving: false,
         vocation: vocId,
+        sex: this.charInit?.sex ?? 'male',
         level,
         xp,
         hp: maxHp,
@@ -541,6 +563,7 @@ export class GameEngine {
         shieldProg: 0,
         gold,
         hasteUntil: 0,
+        slowUntil: 0,
         shieldUntil: 0,
         manaShieldUntil: 0,
         regenUntil: 0,
@@ -566,6 +589,7 @@ export class GameEngine {
         unlockedAddons: { addon1: false, addon2: false },
       },
       currentZone: 'town',
+      gmSamCoinGrantClaimed: false,
       currentFloor: 0,
       equipment: {
         elmo: 'leather_helmet',
@@ -792,7 +816,13 @@ export class GameEngine {
     mounted?: boolean;
   }) {
     const p = this.state.player;
-    if (opts.outfitId && p.unlockedOutfits.includes(opts.outfitId)) {
+    const outfit = opts.outfitId ? OUTFITS.find((entry) => entry.id === opts.outfitId) : undefined;
+    if (
+      opts.outfitId &&
+      p.unlockedOutfits.includes(opts.outfitId) &&
+      outfit &&
+      (!outfit.spriteSources || outfit.spriteSources[p.sex])
+    ) {
       p.outfitId = opts.outfitId;
     }
     if (opts.outfitColors) {
@@ -820,7 +850,7 @@ export class GameEngine {
     const p = this.state.player;
     if (kind === 'outfit' && id) {
       const def = OUTFITS.find((o) => o.id === id);
-      if (!def || p.unlockedOutfits.includes(id)) return false;
+      if (!def || (def.spriteSources && !def.spriteSources[p.sex]) || p.unlockedOutfits.includes(id)) return false;
       if (p.tokens < def.tokenPrice) {
         this.addChat('local', `Antica Coins insuficientes para ${def.name} (${def.tokenPrice} Antica Coins).`, 'log-sys');
         return false;
@@ -1006,6 +1036,7 @@ export class GameEngine {
     const eq = this.getEquipBonuses();
     let mult = 1 + eq.speed / 100;
     if (this.state.player.hasteUntil > now) mult += 0.35;
+    if (this.state.player.slowUntil > now) mult /= 1.45;
     if (this.state.player.mounted) {
       const mDef = MOUNTS.find((m) => m.id === this.state.player.mountId) || MOUNTS[0];
       mult += mDef.speedPct / 100;
@@ -1066,8 +1097,9 @@ export class GameEngine {
     duration = 360,
     kind: EffectKind = 'ring',
     angle = 0,
+    spriteId?: MagicEffectId,
   ) {
-    this.effects.push({ x: wx, y: wy, color, radius, createdAt: performance.now(), duration, kind, angle });
+    this.effects.push({ x: wx, y: wy, color, radius, createdAt: performance.now(), duration, kind, angle, spriteId });
   }
 
   private initMonsters() {
@@ -1124,6 +1156,7 @@ export class GameEngine {
       alive: true,
       respawnAt: 0,
       lastAttackAt: 0,
+      lastAbilityAt: 0,
       lastMoveAt: 0,
     };
   }
@@ -1657,7 +1690,7 @@ export class GameEngine {
         p.regenUntil = Math.max(p.regenUntil || 0, now + 6500);
       }
       SoundFX.heal();
-      this.spawnEffect(p.x, p.y, '#34d399', 24, 420, 'heal');
+      this.spawnEffect(p.x, p.y, '#34d399', 24, 420, 'heal', 0, hk.effectId);
       this.spawnFloatText(p.x, p.y - 0.5, `+${heal}`, '#6ee7b7');
       this.addChat('local', `${hk.name}: +${heal} HP${p.vocation === 'druid' ? ' + Regeneração' : ''}.`, 'log-heal');
       this.pushHud(true);
@@ -1671,7 +1704,7 @@ export class GameEngine {
       p.hasteUntil = now + (hk.durationMs || 14000);
       this.trainSkill('magic', manaCost);
       SoundFX.spell();
-      this.spawnEffect(p.x, p.y, '#38bdf8', 22, 420);
+      this.spawnEffect(p.x, p.y, '#38bdf8', 22, 420, 'ring', 0, hk.effectId);
       this.spawnFloatText(p.x, p.y - 0.6, 'UTANI HUR!', '#7dd3fc');
       this.addChat('local', 'Utani Hur ativo (+35% velocidade).', 'log-sys');
       this.pushHud(true);
@@ -1692,7 +1725,7 @@ export class GameEngine {
       }
       this.trainSkill('magic', manaCost);
       SoundFX.spell();
-      this.spawnEffect(p.x, p.y, isManaShield ? '#a855f7' : '#60a5fa', 24, 450);
+      this.spawnEffect(p.x, p.y, isManaShield ? '#a855f7' : '#60a5fa', 24, 450, 'ring', 0, hk.effectId);
       this.spawnFloatText(p.x, p.y - 0.6, isManaShield ? 'UTAMO VITA!' : `${hk.name.toUpperCase()}!`, isManaShield ? '#d8b4fe' : '#93c5fd');
       this.addChat(
         'local',
@@ -1730,7 +1763,7 @@ export class GameEngine {
               : hk.id === 'exori_gran'
                 ? '#f87171'
                 : '#38bdf8';
-      this.spawnEffect(p.x, p.y, col, range * 28, 450, 'explosion');
+      this.spawnEffect(p.x, p.y, col, range * 28, 450, 'explosion', 0, hk.effectId);
       this.triggerShake(2.6, 150);
       for (const m of hits) {
         const base = this.getTotalAttack() + p.magicLevel * 3;
@@ -1771,11 +1804,12 @@ export class GameEngine {
         sx: p.x, sy: p.y, tx: target.x, ty: target.y,
         color: pColor, createdAt: performance.now(), duration: 170,
         kind: p.vocation === 'paladin' ? 'arrow' : 'orb',
+        missileId: hk.missileId,
       });
 
       const base = this.getTotalAttack() + p.magicLevel * 4;
       if (hk.type === 'ranged_aoe') {
-        this.spawnEffect(target.x, target.y, pColor, 48, 440, 'explosion');
+        this.spawnEffect(target.x, target.y, pColor, 48, 440, 'explosion', 0, hk.effectId);
         const splash = aliveMonsters.filter((m) => Math.hypot(m.x - target.x, m.y - target.y) <= 1.9);
         for (const m of splash) {
           const isCrit = Math.random() < vocDef.critChance;
@@ -1793,7 +1827,7 @@ export class GameEngine {
         }
         this.addChat('local', `${hk.name} explodiu em ${splash.length} alvo(s)!`, 'log-hit');
       } else {
-        this.spawnEffect(target.x, target.y, pColor, 26, 360, 'explosion');
+        this.spawnEffect(target.x, target.y, pColor, 26, 360, 'explosion', 0, hk.effectId);
         const isCrit = Math.random() < vocDef.critChance;
         const dmg = Math.max(
           1,
@@ -1872,6 +1906,18 @@ export class GameEngine {
           : voc.combatStyle === 'magic_fire'
             ? '#fb923c'
             : '#34d399';
+      const effectId: MagicEffectId =
+        voc.combatStyle === 'ranged_bow'
+          ? 'holy'
+          : p.vocation === 'sorcerer'
+            ? 'fire'
+            : 'nature';
+      const missileId: MissileSpriteId =
+        voc.combatStyle === 'ranged_bow'
+          ? 'holy'
+          : p.vocation === 'sorcerer'
+            ? 'fire'
+            : 'nature';
       SoundFX.spell();
       this.trainSkill(voc.combatStyle === 'ranged_bow' ? 'distance' : 'magic', voc.combatStyle === 'ranged_bow' ? 1 : 2);
       this.projectiles.push({
@@ -1883,13 +1929,14 @@ export class GameEngine {
         createdAt: performance.now(),
         duration: 150,
         kind: voc.combatStyle === 'ranged_bow' ? 'arrow' : 'orb',
+        missileId,
       });
       if (voc.combatStyle === 'magic_nature' && !m.isDummy) {
         m.slowUntil = now + 3200;
         m.poisonUntil = now + 4500;
         m.poisonDmg = Math.max(4, Math.floor(dmg * 0.2));
       }
-      this.spawnEffect(m.x, m.y, pCol, isCrit ? 24 : 18, 260, 'explosion');
+      this.spawnEffect(m.x, m.y, pCol, isCrit ? 24 : 18, 260, 'explosion', 0, effectId);
       this.spawnHitParticles(m.x, m.y, [pCol, '#ffffff', '#fde047'], isCrit ? 10 : 6, 2.5);
       this.damageMonster(m, dmg, pCol, isCrit);
     }
@@ -2096,6 +2143,7 @@ export class GameEngine {
           m.y = m.spawnY;
           m.renderX = m.x;
           m.renderY = m.y;
+          m.lastAbilityAt = 0;
           this.spawnEffect(m.x, m.y, '#a855f7', 16, 300);
         }
         continue;
@@ -2117,14 +2165,61 @@ export class GameEngine {
 
       const dist = Math.max(Math.abs(m.x - p.x), Math.abs(m.y - p.y));
       const aggroRange = m.boss ? 8 : 6;
+      const monsterTemplate = CONFIG.monsters[m.type];
+      const ability = monsterTemplate.abilities?.[0];
+      const canCastAbility =
+        !!ability &&
+        dist <= ability.range &&
+        now - m.lastAbilityAt >= ability.cooldownMs &&
+        now - m.lastAttackAt >= effAtkMs;
 
       if (dist <= aggroRange) {
-        if (dist <= 1) {
+        if (dist <= 1 || canCastAbility) {
           if (now - m.lastAttackAt >= effAtkMs) {
             m.lastAttackAt = now;
-            const raw = m.minDmg + Math.floor(Math.random() * (m.maxDmg - m.minDmg + 1));
+            const usingAbility = dist > 1 && canCastAbility ? ability : undefined;
+            if (usingAbility) m.lastAbilityAt = now;
+            const baseDamage = m.minDmg + Math.floor(Math.random() * (m.maxDmg - m.minDmg + 1));
+            const raw = usingAbility
+              ? Math.floor(baseDamage * usingAbility.damageMultiplier)
+              : baseDamage;
             const mitigated = Math.max(1, raw - Math.floor(this.getTotalDefense(now) * 0.55));
             this.trainSkill('shield', 1);
+            const effectId = monsterTemplate.effectId || 'energy';
+            const missileId = monsterTemplate.missileId || 'energy';
+            const attackColor =
+              effectId === 'fire' ? '#fb923c' :
+                effectId === 'nature' ? '#4ade80' :
+                  effectId === 'death' ? '#c084fc' :
+                    effectId === 'holy' ? '#fde047' : '#38bdf8';
+            this.projectiles.push({
+              sx: m.x,
+              sy: m.y,
+              tx: p.x,
+              ty: p.y,
+              color: attackColor,
+              createdAt: performance.now(),
+              duration: 140,
+              kind: 'sprite',
+              missileId,
+            });
+            this.spawnEffect(
+              p.x,
+              p.y,
+              attackColor,
+              usingAbility?.areaRadius ? 18 + usingAbility.areaRadius * 10 : 18,
+              240,
+              'explosion',
+              0,
+              effectId,
+            );
+
+            if (usingAbility?.manaDrain) {
+              p.mp -= Math.min(p.mp, usingAbility.manaDrain);
+            }
+            if (usingAbility?.slowMs) {
+              p.slowUntil = Math.max(p.slowUntil, now + usingAbility.slowMs);
+            }
 
             if (p.manaShieldUntil > now && p.mp > 0) {
               const absorbed = Math.min(Math.floor(p.mp), mitigated);
@@ -2138,6 +2233,14 @@ export class GameEngine {
             } else {
               p.hp -= mitigated;
               this.spawnFloatText(p.x, p.y - 0.4, `-${mitigated}`, '#f87171');
+            }
+
+            if (usingAbility) {
+              this.addChat(
+                'local',
+                `${m.name} lançou ${usingAbility.name}${usingAbility.manaDrain ? ' e drenou mana' : ''}${usingAbility.slowMs ? ' e reduziu sua velocidade' : ''}.`,
+                'log-dmg',
+              );
             }
 
             if (p.hp <= 0) {
@@ -3715,9 +3818,61 @@ export class GameEngine {
           ctx.beginPath();
           ctx.ellipse(sx + ts * 0.5, sy + ts * 0.52, ts * 0.1, ts * 0.08, 0, 0, Math.PI * 2);
           ctx.fill();
+        } else if (pr.kind === 'depot_crate' || pr.kind === 'depot_locker') {
+          const x = sx + ts * 0.14;
+          const y = sy + ts * 0.25;
+          const w = ts * 0.72;
+          const h = ts * 0.56;
+          ctx.save();
+          ctx.fillStyle = '#5b3016';
+          ctx.fillRect(x + w * 0.1, y + h * 0.16, w, h);
+          ctx.fillStyle = '#b87538';
+          ctx.fillRect(x, y, w, h * 0.72);
+          ctx.fillStyle = '#d59a55';
+          ctx.fillRect(x + 2, y + 2, w - 4, h * 0.16);
+          ctx.strokeStyle = '#542b13';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, w, h * 0.72);
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.5, y + 2);
+          ctx.lineTo(x + w * 0.5, y + h * 0.72);
+          ctx.moveTo(x + 2, y + h * 0.34);
+          ctx.lineTo(x + w - 2, y + h * 0.34);
+          if (pr.kind === 'depot_crate') {
+            ctx.moveTo(x + 3, y + 3);
+            ctx.lineTo(x + w - 3, y + h * 0.72 - 3);
+            ctx.moveTo(x + w - 3, y + 3);
+            ctx.lineTo(x + 3, y + h * 0.72 - 3);
+          }
+          ctx.stroke();
+          ctx.restore();
+        } else if (pr.kind === 'depot_table' || pr.kind === 'depot_counter') {
+          const width = pr.kind === 'depot_counter' ? ts * 0.9 : ts * 0.72;
+          const x = sx + (ts - width) / 2;
+          const y = sy + ts * 0.28;
+          ctx.save();
+          ctx.fillStyle = '#542b13';
+          ctx.fillRect(x + width * 0.12, y + ts * 0.2, width * 0.76, ts * 0.42);
+          ctx.fillStyle = '#9a5728';
+          ctx.fillRect(x + width * 0.12, y + ts * 0.2, ts * 0.1, ts * 0.45);
+          ctx.fillRect(x + width * 0.78, y + ts * 0.2, ts * 0.1, ts * 0.45);
+          ctx.fillStyle = '#d59a55';
+          ctx.fillRect(x, y, width, ts * 0.28);
+          ctx.fillStyle = '#f0c47e';
+          ctx.fillRect(x + 2, y + 2, width - 4, ts * 0.08);
+          ctx.strokeStyle = '#542b13';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, width, ts * 0.28);
+          if (pr.kind === 'depot_counter') {
+            ctx.fillStyle = '#efe2c3';
+            ctx.fillRect(x + width * 0.18, y + ts * 0.11, width * 0.2, ts * 0.1);
+            ctx.fillStyle = '#6f3b1a';
+            ctx.fillRect(x + width * 0.66, y + ts * 0.08, width * 0.18, ts * 0.14);
+          }
+          ctx.restore();
         } else if (pr.kind === 'rock') {
           ctx.drawImage(SpriteEngine.get('prop_rock'), sx - ts * 0.05, sy - ts * 0.08, ts * 1.1, ts * 1.1);
-        } else {
+        } else if (pr.kind === 'palm') {
           ctx.drawImage(SpriteEngine.get('prop_palm'), sx - ts * 0.16, sy - ts * 0.42, ts * 1.32, ts * 1.42);
         }
       } else if (ent.kind === 'monster') {
@@ -3881,51 +4036,67 @@ export class GameEngine {
         const bodyRgb = TIBIA_COLOR_SWATCHES[colors.body] || TIBIA_COLOR_SWATCHES[9];
         const legsRgb = TIBIA_COLOR_SWATCHES[colors.legs] || TIBIA_COLOR_SWATCHES[10];
         const feetRgb = TIBIA_COLOR_SWATCHES[colors.feet] || TIBIA_COLOR_SWATCHES[32];
+        const outfitSpr = SpriteEngine.getOutfitFrame(
+          p.outfitId,
+          p.sex,
+          p.dir,
+          citizenPhase,
+          { head: headRgb, body: bodyRgb, legs: legsRgb, feet: feetRgb },
+        );
         const citizenSpr =
+          outfitSpr ||
           SpriteEngine.getCitizenCustom(p.mounted, p.dir, citizenPhase, headRgb, bodyRgb, legsRgb, feetRgb) ||
-          SpriteEngine.getOptional(`citizen_${p.vocation}_${p.mounted ? 'm' : 'u'}_${p.dir}_${citizenPhase}`);
+          SpriteEngine.getOptional(`citizen_${p.vocation}_${p.mounted ? 'm' : 'u'}_${p.dir}_${citizenPhase}`) ||
+          SpriteEngine.get(`player_${p.vocation}_${p.dir}_${frame}`);
+        const mountDef = MOUNTS.find((m) => m.id === p.mountId);
+        const mountSpriteKey = mountDef?.spriteKey || 'mount_cavalo_colorido';
         const mountSpr = p.mounted
-          ? SpriteEngine.getOptional(`mount_cavalo_colorido_${p.dir}_${citizenPhase}`)
+          ? SpriteEngine.getOptional(`${mountSpriteKey}_${p.dir}_${citizenPhase}`) ||
+            SpriteEngine.getOptional(`mount_cavalo_colorido_${p.dir}_${citizenPhase}`)
           : null;
         const outfitDef = OUTFITS.find((o) => o.id === p.outfitId);
-        const mountDef = MOUNTS.find((m) => m.id === p.mountId);
 
-        if (citizenSpr && (!p.mounted || mountSpr)) {
-          ctx.save();
-          ctx.imageSmoothingEnabled = false;
-          const drawSize = ts * (p.mounted ? 1.88 : 1.72);
-          const dx = sx + ts * 0.5 - drawSize * 0.54;
-          const dy = sy + ts * 0.5 - drawSize * 0.58;
-          // Addon 2: Manto/Brasão atrás do personagem
-          if (p.addon2) {
-            ctx.fillStyle = outfitDef?.accentHex || '#c8a64b';
-            ctx.globalAlpha = 0.72;
-            ctx.fillRect(sx + ts * 0.24, sy + ts * 0.25, ts * 0.52, ts * 0.45);
-            ctx.globalAlpha = 1;
-          }
-          if (p.mounted && mountSpr) {
-            ctx.drawImage(mountSpr, dx, dy, drawSize, drawSize);
-            if (mountDef && mountDef.id !== 'cavalo_colorido') {
-              ctx.globalAlpha = 0.28;
-              ctx.fillStyle = mountDef.tintHex;
-              ctx.beginPath();
-              ctx.ellipse(sx + ts * 0.5, sy + ts * 0.65, ts * 0.42, ts * 0.25, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.globalAlpha = 1;
-            }
-          }
-          ctx.drawImage(citizenSpr, dx, dy, drawSize, drawSize);
-          // Addon 1: Ombreiras & detalhe superior
-          if (p.addon1) {
-            ctx.fillStyle = '#e8cf7d';
-            ctx.fillRect(sx + ts * 0.22, sy + ts * 0.28, 4, 4);
-            ctx.fillRect(sx + ts * 0.78 - 4, sy + ts * 0.28, 4, 4);
-          }
-          ctx.restore();
-        } else {
-          const spr = SpriteEngine.get(`player_${p.vocation}_${p.dir}_${frame}`);
-          ctx.drawImage(spr, sx - ts * 0.06, sy - ts * 0.08, ts * 1.12, ts * 1.12);
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        if (p.mounted && mountSpr) {
+          const mountSize = ts * 1.72;
+          const mountX = sx + ts * 0.5 - mountSize * 0.5;
+          const mountY = sy + ts * 0.5 - mountSize * 0.38;
+          ctx.drawImage(mountSpr, mountX, mountY, mountSize, mountSize);
         }
+
+        const drawSize = ts * (p.mounted ? 1.48 : 1.72);
+        const dx = sx + ts * 0.5 - drawSize * 0.5;
+        const dy = sy + ts * 0.5 - drawSize * (p.mounted ? 0.72 : 0.58);
+        const addonLayout = { x: dx, y: dy, size: drawSize, mounted: p.mounted };
+        const addonColor = outfitDef?.accentHex || '#c8a64b';
+
+        if (p.addon2) {
+          drawPlayerAddon(
+            ctx,
+            'addon2',
+            p.dir,
+            citizenPhase,
+            addonColor,
+            addonLayout,
+            SpriteEngine.getOptional(`${ADDON_DEFS.addon2.spriteKey}_${p.dir}_${citizenPhase}`),
+          );
+        }
+
+        ctx.drawImage(citizenSpr, dx, dy, drawSize, drawSize);
+
+        if (p.addon1) {
+          drawPlayerAddon(
+            ctx,
+            'addon1',
+            p.dir,
+            citizenPhase,
+            addonColor,
+            addonLayout,
+            SpriteEngine.getOptional(`${ADDON_DEFS.addon1.spriteKey}_${p.dir}_${citizenPhase}`),
+          );
+        }
+        ctx.restore();
         this.drawEntityBar(ctx, sx, sy - 8, ts, `${p.name || CONFIG.playerBase.name}`, p.hp / this.getMaxHp(), '#4ade80');
       }
     }
@@ -3935,6 +4106,19 @@ export class GameEngine {
       const t = Math.max(0, Math.min(1, (perfNow - pr.createdAt) / pr.duration));
       const px = (pr.sx + (pr.tx - pr.sx) * t) * ts - camX + ts / 2;
       const py = (pr.sy + (pr.ty - pr.sy) * t) * ts - camY + ts / 2;
+
+      const missileSprite = pr.missileId ? SpriteEngine.getMissileSprite(pr.missileId) : null;
+      if (missileSprite) {
+        const angle = Math.atan2(pr.ty - pr.sy, pr.tx - pr.sx);
+        const size = ts * (pr.kind === 'sprite' ? 0.78 : 0.68);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(angle);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(missileSprite, -size / 2, -size / 2, size, size);
+        ctx.restore();
+        continue;
+      }
 
       if (pr.kind === 'arrow') {
         const ang = Math.atan2(pr.ty - pr.sy, pr.tx - pr.sx);
@@ -4002,6 +4186,18 @@ export class GameEngine {
       const ey = ef.y * ts - camY + ts / 2;
       const rad = Math.max(2, ef.radius * (0.42 + prog * 0.85));
       const kind = ef.kind || 'ring';
+      const magicSprite = ef.spriteId ? SpriteEngine.getMagicEffectFrame(ef.spriteId, prog) : null;
+      if (magicSprite) {
+        const size = Math.max(ts * 1.15, Math.min(ef.radius * 1.8, ts * 4));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.max(0, 1 - prog * 0.45);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(magicSprite, ex - size / 2, ey - size / 2, size, size);
+        ctx.restore();
+        continue;
+      }
+
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
@@ -4914,8 +5110,10 @@ export class GameEngine {
   }
 
   resetSave() {
+    const gmSamCoinGrantClaimed = this.state.gmSamCoinGrantClaimed;
     localStorage.removeItem(this.getSaveKey());
     this.state = this.createDefaultState();
+    this.state.gmSamCoinGrantClaimed = gmSamCoinGrantClaimed;
     WorldMap.loadZone(this.state.currentZone, this.state.currentFloor);
     this.groundLoot = [];
     this.effects = [];
@@ -4923,6 +5121,7 @@ export class GameEngine {
     this.projectiles = [];
     this.initMonsters();
     this.addChat('local', 'Progresso reiniciado para uma nova jornada.', 'log-sys');
+    this.grantGmSamCoinsOnce();
     this.saveGame();
     this.pushHud(true);
   }
@@ -4952,11 +5151,14 @@ export class GameEngine {
         ...def,
         ...parsed,
         currentZone: validZone,
+        gmSamCoinGrantClaimed: parsed.gmSamCoinGrantClaimed === true,
         currentFloor: parsed.currentFloor === 1 ? 1 : 0,
         player: {
           ...def.player,
           ...(parsed.player || {}),
+          sex: this.charInit?.sex ?? (parsed.player?.sex === 'female' ? 'female' : 'male'),
           mounted: Boolean(parsed.player?.mounted),
+          slowUntil: typeof parsed.player?.slowUntil === 'number' ? parsed.player.slowUntil : 0,
           mountId:
             typeof parsed.player?.mountId === 'string' && MOUNTS.some((m) => m.id === parsed.player?.mountId)
               ? parsed.player.mountId
@@ -5090,6 +5292,7 @@ export class GameEngine {
       now,
       playerName: p.name || CONFIG.playerBase.name,
       vocation: voc.id,
+      sex: p.sex,
       vocationName: voc.name,
       vocationTitle: voc.title,
       level: p.level,
@@ -5112,6 +5315,7 @@ export class GameEngine {
         100 +
         eq.speed +
         (p.hasteUntil > now ? 35 : 0) +
+        (p.slowUntil > now ? -31 : 0) +
         (p.mounted ? MOUNTS.find((m) => m.id === p.mountId)?.speedPct ?? 10 : 0),
       mounted: Boolean(p.mounted),
       mountId: p.mountId || 'cavalo_colorido',
